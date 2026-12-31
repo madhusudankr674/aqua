@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private resident profile document stored under /users/{userId}. Contains PII strictly isolated to owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Resident full name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Account email address."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "description": "Optional contact phone number."
+        },
+        "ward": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "description": "Default municipal ward or zone."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional street address for faster dispatch."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Read-only Water Board administrator marker. Managed exclusively outside client SDK.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified administrator email."
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Assigned water utility division."
+        }
+      },
+      "required": ["email"]
+    },
+    "WaterComplaint": {
+      "title": "WaterComplaint",
+      "description": "A resident-submitted municipal water issue complaint.",
+      "type": "object",
+      "properties": {
+        "referenceCode": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 12,
+          "pattern": "^AQ-[A-Z0-9]{6}$",
+          "description": "Human-readable ticket identifier."
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the submitting resident."
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Name of the resident submitting the report."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120,
+          "description": "Short summary of the water problem."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500,
+          "description": "Detailed description of the issue and observed impact."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "pipe_leak",
+            "no_water",
+            "low_pressure",
+            "dirty_water",
+            "sewage_overflow",
+            "billing_meter",
+            "valve_damage",
+            "other"
+          ],
+          "description": "Water problem classification."
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"],
+          "description": "Urgency level reported or triaged."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "assigned", "in_progress", "resolved", "closed"],
+          "description": "Lifecycle status of the complaint."
+        },
+        "ward": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Municipal ward, district, or zone."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 200,
+          "description": "Street address or exact location of the issue."
+        },
+        "landmark": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional nearby landmark."
+        },
+        "contactPhone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "description": "Optional callback phone number."
+        },
+        "affectedHouseholds": {
+          "type": "integer",
+          "description": "Estimated number of affected households (1 to 50000)."
+        },
+        "assignedTeam": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Assigned maintenance unit (admin-managed)."
+        },
+        "resolutionSummary": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 800,
+          "description": "Official resolution note (admin-managed)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of complaint submission."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of most recent update."
+        }
+      },
+      "required": [
+        "referenceCode",
+        "reporterId",
+        "reporterName",
+        "title",
+        "description",
+        "category",
+        "severity",
+        "status",
+        "ward",
+        "location",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ComplaintUpdate": {
+      "title": "ComplaintUpdate",
+      "description": "Chronological comment or official status update belonging to a complaint.",
+      "type": "object",
+      "properties": {
+        "complaintId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent complaint document ID."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the update author."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display name of the author."
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["resident", "officer"],
+          "description": "Role of the update author."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1000,
+          "description": "Update or note text."
+        },
+        "nextStatus": {
+          "type": "string",
+          "enum": ["submitted", "assigned", "in_progress", "resolved", "closed"],
+          "description": "Optional status transition recorded by an officer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the update."
+        }
+      },
+      "required": [
+        "complaintId",
+        "authorId",
+        "authorName",
+        "authorRole",
+        "message",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII strictly restricted to owner or verified admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read-only Water Board administrator allowlist managed server-side."
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/WaterComplaint" },
+      "description": "Municipal water problem complaints submitted by verified residents."
+    },
+    "/complaints/{complaintId}/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/ComplaintUpdate" },
+      "description": "Chronological timeline updates and comments scoped to a parent complaint."
+    }
+  }
+}

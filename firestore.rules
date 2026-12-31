@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Global Helper Primitives ─────────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'madhusudankrmk@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ─── Entity Validation Blueprints (verbatim from firebase-blueprint.json) ─
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'ward', 'address', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptString(data, 'phone', 24)
+        && isOptString(data, 'ward', 60)
+        && isOptString(data, 'address', 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'pipe_leak',
+        'no_water',
+        'low_pressure',
+        'dirty_water',
+        'sewage_overflow',
+        'billing_meter',
+        'valve_damage',
+        'other'
+      ];
+    }
+
+    function isValidSeverity(sev) {
+      return sev in ['low', 'medium', 'high', 'critical'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['submitted', 'assigned', 'in_progress', 'resolved', 'closed'];
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+          'referenceCode',
+          'reporterId',
+          'reporterName',
+          'title',
+          'description',
+          'category',
+          'severity',
+          'status',
+          'ward',
+          'location',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'referenceCode',
+          'reporterId',
+          'reporterName',
+          'title',
+          'description',
+          'category',
+          'severity',
+          'status',
+          'ward',
+          'location',
+          'landmark',
+          'contactPhone',
+          'affectedHouseholds',
+          'assignedTeam',
+          'resolutionSummary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.referenceCode is string
+        && data.referenceCode.size() >= 9 && data.referenceCode.size() <= 12
+        && data.referenceCode.matches('^AQ-[A-Z0-9]{6}$')
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80
+        && data.title is string && data.title.size() >= 5 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1500
+        && isValidCategory(data.category)
+        && isValidSeverity(data.severity)
+        && isValidStatus(data.status)
+        && data.ward is string && data.ward.size() >= 1 && data.ward.size() <= 60
+        && data.location is string && data.location.size() >= 4 && data.location.size() <= 200
+        && isOptString(data, 'landmark', 120)
+        && isOptString(data, 'contactPhone', 24)
+        && (!('affectedHouseholds' in data) || (data.affectedHouseholds is int && data.affectedHouseholds >= 1 && data.affectedHouseholds <= 50000))
+        && isOptString(data, 'assignedTeam', 80)
+        && isOptString(data, 'resolutionSummary', 800)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComplaintUpdate(data, complaintId) {
+      return data.keys().hasAll([
+          'complaintId',
+          'authorId',
+          'authorName',
+          'authorRole',
+          'message',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'complaintId',
+          'authorId',
+          'authorName',
+          'authorRole',
+          'message',
+          'nextStatus',
+          'createdAt'
+        ])
+        && data.complaintId is string && data.complaintId == complaintId && isValidId(data.complaintId)
+        && data.authorId is string && data.authorId == request.auth.uid && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && data.authorRole in ['resident', 'officer']
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 1000
+        && (!('nextStatus' in data) || isValidStatus(data.nextStatus))
+        && data.createdAt is timestamp;
+    }
+
+    function isReporterOfComplaint(complaintId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/complaints/$(complaintId))
+        && get(/databases/$(database)/documents/complaints/$(complaintId)).data.reporterId == request.auth.uid;
+    }
+
+    // ─── /admins/{userId} (read-only server-managed allowlist) ────────────────
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // ─── /users/{userId} (strictly isolated PII) ────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'ward', 'address', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ─── /complaints/{complaintId} ───────────────────────────────────────────
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && isSignedIn() && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().reporterId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser()
+        && isValidId(complaintId)
+        && isValidComplaint(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'submitted'
+        && !('assignedTeam' in incoming())
+        && !('resolutionSummary' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(complaintId)
+        && isValidComplaint(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().referenceCode == existing().referenceCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Reporter edits details while complaint is still submitted
+          (existing().reporterId == request.auth.uid
+            && existing().status == 'submitted'
+            && incoming().status == 'submitted'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'description',
+              'category',
+              'severity',
+              'ward',
+              'location',
+              'landmark',
+              'contactPhone',
+              'affectedHouseholds',
+              'updatedAt'
+            ])) ||
+          // Action 2: Reporter withdraws/closes an open complaint (terminal lock)
+          (existing().reporterId == request.auth.uid
+            && !(existing().status in ['resolved', 'closed'])
+            && incoming().status == 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Action 3: Verified Water Board Admin triage & resolution
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'severity',
+            'assignedTeam',
+            'resolutionSummary',
+            'updatedAt'
+          ]))
+        );
+
+      allow delete: if isValidId(complaintId) && isAdmin();
+
+      // ─── /complaints/{complaintId}/updates/{updateId} (Master Gate) ───────
+      match /updates/{updateId} {
+        allow get: if isValidId(complaintId) && isValidId(updateId) && isSignedIn() && (
+          isReporterOfComplaint(complaintId) || isAdmin()
+        );
+
+        allow list: if isValidId(complaintId) && isSignedIn() && (
+          isReporterOfComplaint(complaintId) || isAdmin()
+        );
+
+        allow create: if isVerifiedUser()
+          && isValidId(complaintId)
+          && isValidId(updateId)
+          && isValidComplaintUpdate(incoming(), complaintId)
+          && incoming().createdAt == request.time
+          && (
+            (isReporterOfComplaint(complaintId)
+              && incoming().authorRole == 'resident'
+              && !('nextStatus' in incoming())) ||
+            (isAdmin() && incoming().authorRole == 'officer')
+          );
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

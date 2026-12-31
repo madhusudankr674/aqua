@@ -1,0 +1,6 @@
+{
+  "name": "Aqua Connect",
+  "description": "Report, track, and resolve municipal water problems with Firebase Authentication and real-time Firestore status tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
